@@ -1,0 +1,254 @@
+---
+title: "Od czego zależy cena diamentu?"
+subtitle: "Prezentacja `diamonds`"
+author: "Tomasz Jarko"
+institute: "UPP"
+date: 01 12 2026
+date-format: "DD MM YYYY"
+lang: pl
+bibliography: references.bib
+format:
+  revealjs:
+    theme: solarized
+    slide-number: true
+    transition: slide
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| include: false
+library(tidyverse)
+library(kableExtra)
+library(plotly)
+
+theme_set(theme_minimal(base_size = 15))
+
+model <- lm(log(price) ~ log(carat), data = diamonds)
+r2 <- summary(model)$r.squared
+nachylenie <- coef(model)[["log(carat)"]]
+```
+
+## Plan prezentacji
+
+1. Dane i zmienne
+2. Rozkład cen
+3. Masa a cena
+4. Typy diamentów i charakterystyka
+5. Prosty model
+6. Wnioski
+
+## O danych
+
+- Zbiór `diamonds` jest dostarczany razem z pakietem **ggplot2**.
+- Zawiera **`r format(nrow(diamonds), big.mark = " ")`** diamentów i **`r ncol(diamonds)`** zmiennych.
+- Ceny w dolarach amerykańskich: od **`r min(diamonds$price)`** do **`r format(max(diamonds$price), big.mark = " ")`** doralów.
+- Zadanie wykonano z użyciem tidyverse.
+
+## Zmienne
+
+| Zmienna | Opis |
+|---|---|
+| `price` | cena w USD |
+| `carat` | masa w karatach (1 ct = 0,2 g) |
+| `cut` | jakość szlifu: Fair -> Good -> Very Good -> Premium -> Ideal |
+| `color` | barwa: od D (najlepsza) do J (najgorsza) |
+| `clarity` | czystość: od I1 (najgorsza) do IF (najlepsza) |
+| `x`, `y`, `z` | wymiary w mm |
+| `depth`, `table` | proporcje kamienia w % |
+
+## Pierwsze obserwacje
+
+```{r}
+diamonds |>
+  head(5) |>
+  kbl(caption = "Pierwsze 5 wierszy zbioru") |>
+  kable_paper(full_width = FALSE, font_size = 18)
+```
+
+## Zasada „4C”
+
+:::: {.columns}
+
+::: {.column width="40%"}
+![Diament z Minicraft](fig/diament.png){width="40%"}
+:::
+
+::: {.column width="60%"}
+Jubilerzy oceniają diament według czterech cech:
+
+- **Carat** – masa
+- **Cut** – szlif
+- **Color** – barwa
+- **Clarity** – czystość
+
+Wszystkie cztery są w danych.
+:::
+
+::::
+
+## Rozkład cen
+
+```{r}
+#| fig-width: 5
+#| fig-height: 3
+ggplot(diamonds, aes(price)) +
+  geom_histogram(binwidth = 250, fill = "#3b6e8f", color = "white") +
+  labs(x = "Cena", y = "Liczba diamentów")
+```
+
+Większość kamieni jest tania, nieliczne bardzo drogie.
+![Diament z panem](fig/diament_z_panem.jpg){width="20%"}
+
+## Masa a cena
+
+```{r}
+#| fig-width: 9
+#| fig-height: 5
+ggplot(diamonds, aes(carat, price)) +
+  geom_point(alpha = 0.05, color = "#3b6e8f") +
+  scale_x_log10() +
+  scale_y_log10() +
+  labs(x = "Masa [ct, skala log]", y = "Cena [USD, skala log]")
+```
+
+## Masa a cena – wersja interaktywna
+
+```{r}
+set.seed(2026)
+probka <- slice_sample(diamonds, n = 2000)
+
+plot_ly(
+  probka,
+  x = ~carat, y = ~price, color = ~cut,
+  type = "scatter", mode = "markers",
+  text = ~paste("Barwa:", color, "<br>Czystość:", clarity)
+) |>
+  layout(
+    xaxis = list(title = "Masa [ct]", type = "log"),
+    yaxis = list(title = "Cena [USD]", type = "log")
+  )
+```
+
+Losowa próba 2000 diamentów, wykres przygotowany.
+
+## Szlif a cena
+
+```{r}
+#| fig-width: 9
+#| fig-height: 4.5
+ggplot(diamonds, aes(cut, price, fill = cut)) +
+  geom_boxplot(show.legend = FALSE) +
+  scale_y_log10() +
+  labs(x = "Szlif", y = "Cena [USD, skala log]")
+```
+
+## Szlif – średnie wartości
+
+```{r}
+diamonds |>
+  group_by(Szlif = cut) |>
+  summarise(
+    Liczba = n(),
+    `Mediana ceny [USD]` = median(price),
+    `Średnia masa [ct]` = mean(carat)
+  ) |>
+  kbl(digits = 2, caption = "Cena i masa diamentów według szlifu") |>
+  kable_paper(full_width = FALSE) |>
+  row_spec(5, bold = TRUE, background = "#e8f1f7")
+```
+
+## Wyjaśnienie paradoksu
+
+::: {.callout-important title="To nie szlif obniża cenę"}
+Diamenty o idealnym szlifie są **średnio lżejsze**
+:::
+![Przykład nie dobrego diamentu](fig/taki_nie.png){width="20%"}
+
+## Barwa a cena
+
+```{r}
+#| fig-width: 9
+#| fig-height: 4.5
+diamonds |>
+  filter(between(carat, 0.9, 1.1)) |>
+  group_by(color) |>
+  summarise(mediana = median(price)) |>
+  ggplot(aes(color, mediana)) +
+  geom_col(fill = "#c08a3e") +
+  labs(x = "Barwa (D = najlepsza)", y = "Mediana ceny [USD]",
+       title = "Diamenty o masie ok. 1 ct")
+```
+
+Przy stałej masie lepsza barwa oznacza wyższą cenę.
+
+## Czystość
+
+```{r}
+diamonds |>
+  filter(between(carat, 0.9, 1.1)) |>
+  count(Czystość = clarity, name = "Liczba") |>
+  left_join(
+    diamonds |>
+      filter(between(carat, 0.9, 1.1)) |>
+      group_by(Czystość = clarity) |>
+      summarise(`Mediana ceny [USD]` = median(price)),
+    by = "Czystość"
+  ) |>
+  kbl(caption = "Diamenty o masie ok. 1 ct według czystości") |>
+  kable_paper(full_width = FALSE, font_size = 20)
+```
+
+## Prosty model
+
+Model liniowy: $\log(\text{cena}) = \beta_0 + \beta_1 \log(\text{masa})$
+
+```{r}
+summary(model)$coefficients |>
+  as.data.frame() |>
+  rownames_to_column("Współczynnik") |>
+  kbl(digits = 3) |>
+  kable_paper(full_width = FALSE)
+```
+
+- Wzrost masy o 1% to średnio wzrost ceny o ok. **`r round(nachylenie, 2)`%**.
+
+## Dopasowanie modelu
+
+```{r}
+#| fig-width: 9
+#| fig-height: 5
+ggplot(diamonds, aes(carat, price)) +
+  geom_point(alpha = 0.04) +
+  geom_smooth(method = "lm", color = "#c0392b", linewidth = 1.2) +
+  scale_x_log10() +
+  scale_y_log10() +
+  labs(x = "Masa [ct, skala log]", y = "Cena [USD, skala log]")
+```
+
+## Wnioski
+
+::: {.callout-note title="Masa decyduje"}
+Masa jest najważniejszym czynnikiem ceny.
+:::
+
+::: {.callout-tip title="Porównuj przy stałej masie"}
+Wpływ szlifu, barwy i czystości widać dopiero przy kamieniach o podobnej masie.
+:::
+
+::: {.callout-warning title="Ograniczenia"}
+Model uwzględnia tylko masę; dane opisują rynek amerykański i nie zawierają daty sprzedaży.
+:::
+
+## Narzędzia
+
+- Prezentację przygotowano w Quatro.
+- Tabele: **kableExtra**
+- Wykresy zrobione w **ggplot2** oraz **plotly**
+
+## Literatura
+
+::: {#refs}
+:::
