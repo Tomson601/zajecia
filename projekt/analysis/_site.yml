@@ -11,6 +11,8 @@ navbar:
     href: license.html
   - text: "CV"
     href: cv.html
+  - text: "Prezentacja"
+    href: prezentacja/prezentacja.html
 output:
   workflowr::wflow_html:
     toc: yes
